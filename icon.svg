@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <!-- Pickle artwork: Microsoft Fluent Emoji "Cucumber" (3D), MIT licence — see README -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbf3da"/><stop offset="1" stop-color="#eedf9f"/></linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#5a4a10" flood-opacity=".28"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <image href="pickle-fluent.png" xlink:href="pickle-fluent.png" x="96" y="96" width="320" height="320" filter="url(#sh)"/>
+</svg>
