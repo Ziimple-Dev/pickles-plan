@@ -319,9 +319,13 @@
 
   /* ---------- Programme ----------
      Best exercise per muscle group first; free weights where they're as good. */
+  /* groups: how the slots are done. A group of one is straight sets; a group of two is a
+     superset (alternate a set of each, short rest between them, full rest after the pair).
+     The main lift stays on its own so it gets full rest. */
   const WORKOUTS = [
     {
       n: 1, name: 'Squat day', emphasis: 'Quads, chest, back and side delts',
+      groups: [[0], [1, 2], [3, 4], [5]],
       slots: [
         { key: 'w1s1', ex: 'bb_squat' },
         { key: 'w1s2', ex: 'db_bench' },
@@ -333,6 +337,7 @@
     },
     {
       n: 2, name: 'Shoulder press day', emphasis: 'Shoulders, lats, hamstrings and legs',
+      groups: [[0], [1, 2], [3, 4], [5]],
       slots: [
         { key: 'w2s1', ex: 'arnold' },
         { key: 'w2s2', ex: 'lat_pulldown' },
@@ -344,6 +349,7 @@
     },
     {
       n: 3, name: 'Hip thrust day', emphasis: 'Glutes, upper back, chest and quads',
+      groups: [[0], [1, 2], [3, 4], [5]],
       slots: [
         { key: 'w3s1', ex: 'hip_thrust' },
         { key: 'w3s2', ex: 'cable_row' },
@@ -383,7 +389,7 @@
   const ISO_RANGE = [10, 15];
   const SETS = 3;
   const BLOCK_WEEKS = 4;
-  const REST = { priority: 150, normal: 120, iso: 75, finisher: 75 };
+  const REST = { priority: 150, normal: 120, iso: 75, finisher: 75, ssMid: 30, ssEnd: 90 };
 
   /* ---------- Helpers ---------- */
   const DAY = 864e5;
@@ -486,10 +492,20 @@
       entries,
       finisher: cleanFinisher(x.finisher)
     };
+    if (x.offApp && !isActive) {
+      out.offApp = true;
+      out.minutes = Number.isInteger(x.minutes) && x.minutes > 0 && x.minutes < 600 ? x.minutes : null;
+    }
     if (isActive) {
       out.step = Number.isInteger(x.step) && x.step >= 0 ? x.step : 0;
       out.restEnd = Number(x.restEnd) || null;
       out.restTotal = Number(x.restTotal) || null;
+      const gs = WORKOUTS[x.workout].groups;
+      if (!Array.isArray(x.split)) {
+        // Saved before supersets, when a step was one exercise: move to the step that holds it.
+        out.step = out.step >= entries.length ? gs.length : Math.max(0, gs.findIndex(g => g.includes(out.step)));
+      }
+      out.split = Array.isArray(x.split) ? x.split.filter(g => Number.isInteger(g) && g >= 0 && g < gs.length) : [];
     }
     return out;
   }
@@ -534,6 +550,30 @@
     return isPriority ? REST.priority : REST.normal;
   }
 
+  /* Slot groups for a workout, e.g. [[0], [1, 2], [3, 4], [5]]. */
+  function groupsFor(wIdx) { return WORKOUTS[wIdx].groups; }
+  function groupOf(wIdx, i) {
+    const gs = groupsFor(wIdx);
+    for (let g = 0; g < gs.length; g++) if (gs[g].includes(i)) return g;
+    return -1;
+  }
+
+  /* Rest after logging a set on entry i of the active session.
+     In a superset: a short rest while the partner exercise still needs its set for this round,
+     then the full rest once both are done. Done one at a time (a.split), or with the partner
+     skipped, it's the normal rest for that exercise. */
+  function restAfter(a, i) {
+    const g = groupOf(a.workout, i);
+    const idx = g >= 0 ? groupsFor(a.workout)[g] : [i];
+    const e = a.entries[i];
+    const normal = restFor(i === 0, e.ex);
+    if (idx.length < 2 || (a.split || []).includes(g)) return normal;
+    const partners = idx.filter(j => j !== i && a.entries[j] && !a.entries[j].skipped);
+    if (!partners.length) return normal;
+    const round = Math.min(e.sets.length, SETS);
+    return partners.some(j => a.entries[j].sets.length < round) ? REST.ssMid : REST.ssEnd;
+  }
+
   /* ---------- Sessions ---------- */
   /* Starts the next workout in the rotation, or a chosen one (wIdx). */
   function startSession(state, now, wIdx) {
@@ -544,7 +584,7 @@
       date: isoDay(now), startedAt: now, finishedAt: null,
       entries: plannedSlots(state, w).map(p => ({ slot: p.key, ex: p.ex, sets: [], effort: null, skipped: false })),
       finisher: { rounds: 0, weights: {}, on: false },
-      step: 0, restEnd: null, restTotal: null
+      step: 0, restEnd: null, restTotal: null, split: []
     };
     return state.active;
   }
@@ -580,6 +620,24 @@
     };
     state.sessions.push(s);
     state.sessions.sort(bySessionOrder);
+    return s;
+  }
+
+  /* Records a strength workout done without the app (no sets, so suggestions are unchanged).
+     If it was the next one in the rotation, the rotation moves on. */
+  function logPast(state, wIdx, opts, now) {
+    if (!Number.isInteger(wIdx) || wIdx < 0 || wIdx >= WORKOUTS.length) return null;
+    opts = opts || {};
+    now = now || Date.now();
+    const s = {
+      id: uid(), type: 'gym', workout: wIdx, block: state.block,
+      date: opts.date || isoDay(now), startedAt: 0, finishedAt: now,
+      entries: [], finisher: null, offApp: true,
+      minutes: Number.isInteger(opts.minutes) && opts.minutes > 0 && opts.minutes < 600 ? opts.minutes : null
+    };
+    state.sessions.push(s);
+    state.sessions.sort(bySessionOrder);
+    if (state.next === wIdx) state.next = (wIdx + 1) % WORKOUTS.length;
     return s;
   }
 
@@ -711,8 +769,8 @@
   const api = {
     STORE_KEY, SCHEMA, EX, SWAPS, WORKOUTS, FINISHER, BLOCKS, NORMAL_RANGE, ISO_RANGE, SETS, BLOCK_WEEKS, REST,
     isoDay, daysBetween, uid, parseNum, validWeight, validReps, fmtKg,
-    freshState, sanitizeState, plannedSlots, rangeFor, restFor, findSlot,
-    startSession, finishSession, addHome, deleteSession,
+    freshState, sanitizeState, plannedSlots, rangeFor, restFor, findSlot, groupsFor, groupOf, restAfter,
+    startSession, finishSession, addHome, logPast, deleteSession,
     history, lastResult, suggest, nextWeight,
     blockWeek, reviewDue, advanceBlock, snoozeReview, gymVisits, upcoming
   };

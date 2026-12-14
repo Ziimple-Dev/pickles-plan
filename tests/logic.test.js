@@ -178,3 +178,69 @@ test('number parsing accepts commas and rejects junk', () => {
   assert.ok(Number.isNaN(PP.parseNum('')));
   assert.ok(Number.isNaN(PP.parseNum('1e3')));
 });
+
+test('supersets: every slot is in exactly one group, main lift alone, groups follow slot order', () => {
+  for (const w of PP.WORKOUTS) {
+    const flat = w.groups.flat();
+    assert.deepEqual(flat, w.slots.map((_, i) => i), `workout ${w.n}`);
+    assert.deepEqual(w.groups[0], [0], 'main lift is on its own');
+    for (const g of w.groups) assert.ok(g.length >= 1 && g.length <= 2);
+    assert.equal(PP.groupOf(w.n - 1, 1), PP.groupOf(w.n - 1, 2));
+  }
+});
+
+test('superset rest: short before the partner, full after the pair; normal when one at a time or partner skipped', () => {
+  const st = PP.freshState('2026-01-05');
+  const a = PP.startSession(st, Date.parse('2026-01-05T10:00:00'));
+  const set = { w: 10, r: 10, t: 1 };
+  a.entries[1].sets.push(set);
+  assert.equal(PP.restAfter(a, 1), PP.REST.ssMid);      // A1 done, B1 waiting
+  a.entries[2].sets.push(set);
+  assert.equal(PP.restAfter(a, 2), PP.REST.ssEnd);      // B1 done: end of round
+  a.entries[1].sets.push(set);
+  assert.equal(PP.restAfter(a, 1), PP.REST.ssMid);      // A2, B2 waiting
+  a.split = [1];
+  assert.equal(PP.restAfter(a, 1), PP.restFor(false, a.entries[1].ex));
+  a.split = [];
+  a.entries[2].skipped = true; a.entries[2].sets = [];
+  assert.equal(PP.restAfter(a, 1), PP.restFor(false, a.entries[1].ex));
+  a.entries[0].sets.push(set);
+  assert.equal(PP.restAfter(a, 0), PP.REST.priority);   // main lift keeps its long rest
+  assert.ok(PP.REST.ssMid < PP.REST.ssEnd);
+});
+
+test('logging a workout done without the app moves the rotation on only if it was next', () => {
+  const st = PP.freshState('2026-01-05');
+  const s = PP.logPast(st, 0, { date: '2026-01-04', minutes: 45 }, Date.parse('2026-01-05T09:00:00'));
+  assert.equal(s.offApp, true);
+  assert.equal(st.next, 1);
+  PP.logPast(st, 2, { date: '2026-01-05' });
+  assert.equal(st.next, 1);                              // not the next one: order unchanged
+  assert.equal(PP.gymVisits(st).length, 2);
+  assert.equal(PP.history(st, PP.WORKOUTS[0].slots[0].ex).length, 0);  // no sets, so no fake history
+  const clean = PP.sanitizeState(JSON.parse(JSON.stringify(st)));
+  assert.equal(clean.sessions[0].offApp, true);
+  assert.equal(clean.sessions[0].minutes, 45);
+  assert.equal(PP.logPast(st, 9, {}), null);
+});
+
+test('an in-progress workout keeps its one-at-a-time choice through save/load', () => {
+  const st = PP.freshState('2026-01-05');
+  PP.startSession(st, Date.parse('2026-01-05T10:00:00'));
+  st.active.split = [1, 7, 'x'];
+  const clean = PP.sanitizeState(JSON.parse(JSON.stringify(st)));
+  assert.deepEqual(clean.active.split, [1]);
+});
+
+test('a workout saved before supersets reopens on the step holding the same exercise', () => {
+  const st = PP.freshState('2026-01-05');
+  PP.startSession(st, Date.parse('2026-01-05T10:00:00'));
+  const old = JSON.parse(JSON.stringify(st));
+  delete old.active.split;
+  old.active.step = 4;
+  assert.equal(PP.sanitizeState(JSON.parse(JSON.stringify(old))).active.step, 2);
+  old.active.step = 6;
+  assert.equal(PP.sanitizeState(JSON.parse(JSON.stringify(old))).active.step, 4);
+  st.active.step = 3; st.active.split = [];
+  assert.equal(PP.sanitizeState(JSON.parse(JSON.stringify(st))).active.step, 3);
+});

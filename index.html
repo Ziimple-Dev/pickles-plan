@@ -187,7 +187,7 @@ button.li:active { background: var(--surface-2); }
 .target { margin-top: 8px; font-size: 17px; }
 .target b { font-weight: 750; }
 .tools { display: flex; gap: 8px; margin-top: 14px; }
-.tools .btn { min-height: 48px; font-size: 15.5px; border-radius: 14px; }
+.tools .btn { min-height: 48px; font-size: 15.5px; border-radius: 14px; flex: 1 1 0; min-width: 0; padding: 0 8px; gap: 6px; }
 .cues { margin-top: 12px; padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
 .cues ol { padding-left: 20px; }
 .cues li + li { margin-top: 6px; }
@@ -216,6 +216,7 @@ button.li:active { background: var(--surface-2); }
 .set.pending .v { color: var(--faint); font-weight: 600; }
 
 .entry { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.entry.one { grid-template-columns: 1fr; }
 .field { background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 10px 8px 8px; text-align: center; }
 .field label { display: block; font-size: 13px; font-weight: 750; color: var(--mut); letter-spacing: .02em; }
 .field .ctl { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px; }
@@ -243,6 +244,22 @@ button.li:active { background: var(--surface-2); }
 .eopt.on { border-color: var(--green); background: var(--green-soft); }
 
 .wnav { margin-top: 18px; display: flex; gap: 10px; }
+
+/* Supersets: two exercise cards on one step */
+.steps button.pair { flex: 2; }
+.excard.ss { margin-top: 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); padding: 16px 14px; scroll-margin-top: 12px; }
+.excard.ss.up { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.excard.ss.skipped { opacity: .7; padding: 12px 14px; }
+.excard.ss .exname { font-size: 22px; margin-top: 6px; }
+.excard.ss .target { font-size: 15.5px; }
+.pill.ssl { background: var(--green); border-color: var(--green); color: #fff; font-weight: 800; min-width: 28px; justify-content: center; }
+.tools .btn.on { border-color: var(--green); color: var(--green-ink); }
+.eopts-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.eopts-row .eopt { flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: 10px 4px; }
+.eopts-row .eopt b { font-size: 14px; }
+.quick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.chip.sm { min-height: 40px; padding: 0 14px; font-size: 14.5px; }
+.li[disabled] { opacity: 1; cursor: default; }
 .wnav .btn { min-height: 52px; font-size: 16px; }
 
 /* rest timer dock */
@@ -255,7 +272,7 @@ button.li:active { background: var(--surface-2); }
 .dock-in { max-width: 560px; margin: 0 auto; }
 .rest { display: flex; align-items: center; gap: 12px; background: var(--green-deep); color: #fff; border-radius: 18px; padding: 10px 10px 10px 16px; }
 .rest .tm { font-family: var(--round); font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; }
-.rest .lb { flex: 1; min-width: 0; font-size: 14px; line-height: 1.25; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rest .lb { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.25; color: rgba(255,255,255,.8); overflow-wrap: anywhere; }
 .rest .lb b { color: #fff; display: block; font-size: 15px; }
 .rest button { min-height: 46px; padding: 0 14px; border-radius: 12px; background: rgba(255,255,255,.14); color: #fff; font-weight: 700; }
 .rest button.go { background: #fff; color: var(--green-deep); }
@@ -288,7 +305,7 @@ button.li:active { background: var(--surface-2); }
   background: rgba(255,255,255,.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line); padding-bottom: var(--safe-b);
 }
-.tabbar-in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); height: var(--tabbar-h); }
+.tabbar-in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); height: var(--tabbar-h); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; font-weight: 700; color: var(--faint); }
 .tab.on { color: var(--green); }
 .tab .ic { width: 25px; height: 25px; }

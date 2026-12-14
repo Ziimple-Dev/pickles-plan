@@ -104,14 +104,17 @@ The app is built in this folder. There's no build step, and what's here is what 
 
 **Deploy:** push to GitHub Pages, Cloudflare Pages or Netlify, the same way as ClimberSys. On Android, Chrome offers "Install app". On iPhone, use Safari → Share → Add to Home Screen. After the first load, the app works with no signal.
 
-**Shipping updates:** edit, bump `VERSION` in `sw.js` (e.g. `pp-v2` → `pp-v3`), then push. The phone picks up the new version the next time the app is opened. Each version is cached as a whole, so the page and its scripts always match.
+**Shipping updates:** edit, bump `VERSION` in `sw.js` (e.g. `pp-v3` → `pp-v4`), then push. The phone picks up the new version the next time the app is opened. Each version is cached as a whole, so the page and its scripts always match.
 
 ### Behaviour worth knowing
 
 - Every tap that changes something is saved immediately, so closing the app, a reload or the back button never loses a workout. Reopening during a workout goes straight back into it. A workout left unfinished for more than 8 hours shows on the home screen with Resume, Finish & save, or Discard.
 - The phone's back button moves back through the app (sheet → screen → home) and doesn't leave it.
 - The suggested weight only rises when all three sets reached the top of the range and the effort check wasn't "Hard". Dumbbells step up 1 kg below 10 kg and 2 kg from 10 kg; bars, cables and machines 2.5 kg. For assisted pull-up, less assistance means stronger. She always chooses the weight herself.
-- Rest timer: 2.5 min after the first (main) lift, 2 min after other compound lifts, 75 s after isolation exercises and finisher rounds.
+- **Supersets:** each workout is the main lift on its own, then two supersets, then the optional extra (`groups` in `WORKOUTS`). In a superset she alternates a set of A and a set of B, with 30 s rest in between and 90 s after the pair. The app shows both exercises on one screen and highlights whichever is up next. "Gym busy? Do them one at a time" switches that pair back to straight sets with normal rest, and that choice is saved with the workout in progress.
+- Rest timer: 2.5 min after the first (main) lift, 2 min after other compound lifts, 75 s after isolation exercises and finisher rounds. In a superset it's 30 s between the two exercises and 90 s after the pair. Quick 30 s / 60 s / 90 s / 2 min timers sit at the bottom of every workout step.
+- **Log a workout I did without the app** (home and History): records a gym workout with no sets. If it was the next one, the order moves on. The same sheet logs home workouts, with a choice of today or up to 3 days ago and an optional length.
+- **Tabs:** Today, Progress (lifts and charts), History (6-week calendar and every session) and Plan. On the Plan tab, tap a coming-up workout to make it next.
 - A swap applies for that day by default. Ticking "Use this from now on" makes it permanent, and the Plan tab can undo it. Each exercise keeps its own history.
 - Block reviews come up after 4 weeks. She stays on the current block until she taps "Move on", and "Stay another week" snoozes the review.
 - Data lives in `localStorage` (key `pp1`). Plan → "Back up my data" exports JSON, and "Restore from a backup" imports it after checking it. The home screen suggests a backup once a month after 6 gym visits.

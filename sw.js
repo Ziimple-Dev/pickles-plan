@@ -1,7 +1,7 @@
 /* Pickle's Plan service worker.
    Bump VERSION on every deploy. Each version caches the whole app at once,
    so the page and its scripts always come from the same release. */
-const VERSION = 'pp-v2';
+const VERSION = 'pp-v3';
 const ASSETS = ['./', './index.html', './logic.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
