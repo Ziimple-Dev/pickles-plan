@@ -99,12 +99,13 @@ The app is built in this folder. There's no build step, and what's here is what 
 | `sw.js` | Offline cache. **Bump `VERSION` on every deploy.** |
 | `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`, `icon.svg`, `pickle-fluent.png` | Install details and icons. `icon.svg` is the source; `rsvg-convert -w 512 icon.svg -o icon-512.png` re-renders it. The pickle is Microsoft's Fluent Emoji "Cucumber" (3D), MIT licence, from github.com/microsoft/fluentui-emoji |
 | `tests/logic.test.js` | Logic tests: `node --test tests/logic.test.js` |
+| `tests/ui.mjs` | Whole-app test in headless Firefox: `node tests/ui.mjs` (needs `firefox` installed; `SHOTS=/some/dir` also saves screenshots) |
 
 **Run locally:** `python3 -m http.server 8765`, then open http://localhost:8765.
 
 **Deploy:** push to GitHub Pages, Cloudflare Pages or Netlify, the same way as ClimberSys. On Android, Chrome offers "Install app". On iPhone, use Safari → Share → Add to Home Screen. After the first load, the app works with no signal.
 
-**Shipping updates:** edit, bump `VERSION` in `sw.js` (e.g. `pp-v3` → `pp-v4`), then push. The phone picks up the new version the next time the app is opened. Each version is cached as a whole, so the page and its scripts always match.
+**Shipping updates:** edit, bump `VERSION` in `sw.js` (e.g. `pp-v4` → `pp-v5`), then push. The phone picks up the new version the next time the app is opened. Each version is cached as a whole, so the page and its scripts always match.
 
 ### Behaviour worth knowing
 
@@ -115,6 +116,10 @@ The app is built in this folder. There's no build step, and what's here is what 
 - Rest timer: 2.5 min after the first (main) lift, 2 min after other compound lifts, 75 s after isolation exercises and finisher rounds. In a superset it's 30 s between the two exercises and 90 s after the pair. Quick 30 s / 60 s / 90 s / 2 min timers sit at the bottom of every workout step.
 - **Log a workout I did without the app** (home and History): records a gym workout with no sets. If it was the next one, the order moves on. The same sheet logs home workouts, with a choice of today or up to 3 days ago and an optional length.
 - **Tabs:** Today, Progress (lifts and charts), History (6-week calendar and every session) and Plan. On the Plan tab, tap a coming-up workout to make it next.
+- **kg / lb:** Plan → Units sets kg or lb for each kind of kit (barbells, dumbbells, cables, machines, added weight). The kg / lb switch on an exercise changes just that one. Each set is saved in the unit it was lifted in (`u: 'lb'` on the set; no `u` means kg), so a 25 lb dumbbell stays exactly 25. History, charts and suggestions show in the exercise's current unit, and new bests compare everything in kg.
+- **New bests** on the finish screen: heaviest yet, or more reps at your top weight than ever before (least assistance for assisted pull-ups). The finish screen and History also show how long the workout took.
+- **Setup notes** ("seat 4, pin 6") are kept per exercise and show every time it comes up. **Workout notes** can be added on the finish screen or in History.
+- The app reloads itself when a new version arrives, as long as you're not mid-workout or have a sheet open, so an update shows on the first open.
 - A swap applies for that day by default. Ticking "Use this from now on" makes it permanent, and the Plan tab can undo it. Each exercise keeps its own history.
 - Block reviews come up after 4 weeks. She stays on the current block until she taps "Move on", and "Stay another week" snoozes the review.
 - Data lives in `localStorage` (key `pp1`). Plan → "Back up my data" exports JSON, and "Restore from a backup" imports it after checking it. The home screen suggests a backup once a month after 6 gym visits.

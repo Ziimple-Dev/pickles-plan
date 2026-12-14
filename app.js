@@ -51,6 +51,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plural = (n, w, pl) => `${n} ${n === 1 ? w : (pl || w + 's')}`;
   const kg = w => P.fmtKg(w);
+  const U = id => P.unitFor(S, id);   // 'kg' or 'lb' for an exercise
   const listJoin = xs => xs.length <= 1 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
   const exName = id => (P.EX[id] ? P.EX[id].name : id);
   const videoUrl = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(P.EX[id].video.id);
@@ -72,17 +73,40 @@
     return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   }
   /* One set: "12 kg × 10", or just "15 reps" when there's no weight. */
-  function setText(s) { return s.w === 0 ? `${s.r} reps` : `${kg(s.w)} kg × ${s.r}`; }
+  function setText(s) { return s.w === 0 ? `${s.r} reps` : `${kg(s.w)} ${P.setUnit(s)} × ${s.r}`; }
   function setsText(sets) {
     if (!sets || !sets.length) return '–';
-    const w = sets[0].w;
+    const w = sets[0].w, u = P.setUnit(sets[0]);
     if (sets.every(s => s.w === 0)) return `${sets.map(s => s.r).join(', ')} reps`;
-    if (sets.every(s => s.w === w)) return `${kg(w)} kg × ${sets.map(s => s.r).join(', ')}`;
+    if (sets.every(s => s.w === w && P.setUnit(s) === u)) return `${kg(w)} ${u} × ${sets.map(s => s.r).join(', ')}`;
     return sets.map(setText).join(', ');
   }
-  function weightStep(exId) {
+  /* The +/− step for the weight box. */
+  function weightStep(exId, unit) {
     const k = P.EX[exId].kind;
-    return k === 'db' ? 1 : 2.5;
+    if ((unit || U(exId)) === 'lb') return k === 'db' ? 2.5 : 5;
+    return k === 'db' ? 1 : k === 'kb' ? 4 : 2.5;
+  }
+  /* kg / lb switch for one exercise. */
+  function unitSwitch(exId, i) {
+    const u = U(exId), other = u === 'kg' ? 'lb' : 'kg';
+    return `<button class="unitsw" data-a="unitTog" data-ex="${exId}"${i != null ? ` data-i="${i}"` : ''} aria-label="Weights in ${u} for ${esc(exName(exId))}. Switch to ${other}"><span class="${u === 'kg' ? 'on' : ''}">kg</span><span class="${u === 'lb' ? 'on' : ''}">lb</span></button>`;
+  }
+  /* "Seat 4, pin 6": a note shown every time an exercise comes up. */
+  function setupLine(exId) {
+    const n = S.setup[exId];
+    return `<button class="setupnote ${n ? 'has' : ''}" data-a="setupOpen" data-ex="${exId}">${n ? `${ic.pin}<span>${esc(n)}</span>` : `${ic.plus}<span>Add a setup note</span>`}</button>`;
+  }
+  /* Finisher weights are kept with their unit; show them in today's unit. */
+  function finW(f, id) {
+    if (!f || f.weights[id] == null) return null;
+    return P.convertW(f.weights[id], (f.units && f.units[id]) || 'kg', U(id));
+  }
+  function finSet(f, id, w) {
+    f.units = f.units || {};
+    if (w == null) { delete f.weights[id]; delete f.units[id]; return; }
+    f.weights[id] = w;
+    if (U(id) === 'lb') f.units[id] = 'lb'; else delete f.units[id];
   }
   function mondayOf(iso) {
     const d = new Date(iso + 'T12:00:00');
@@ -122,6 +146,7 @@
     info: I('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/>'),
     down: I('<path d="m6 9 6 6 6-6"/>'),
     up: I('<path d="m6 15 6-6 6 6"/>'),
+    pin: I('<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
     flag: I('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>'),
     history: I('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/>')
   };
@@ -270,7 +295,7 @@
   }
 
   function prefill(e, range) {
-    if (e.sets.length) { const l = e.sets[e.sets.length - 1]; return { w: kg(l.w), r: String(l.r) }; }
+    if (e.sets.length) { const l = e.sets[e.sets.length - 1]; return { w: kg(P.wIn(l, U(e.ex))), r: String(l.r) }; }
     const last = P.lastResult(S, e.ex);
     if (last) return { w: kg(last.sets[0].w), r: String(last.sets[0].r) };
     const k = P.EX[e.ex].kind;
@@ -344,6 +369,30 @@
       idx.forEach(i => { if (!a.entries[i].sets.length) a.entries[i].skipped = true; });
       A.next();
     },
+    unitTog(d) {
+      const id = d.ex, from = U(id), to = from === 'kg' ? 'lb' : 'kg';
+      if (to === P.kindUnit(S, id)) delete S.units.ex[id]; else S.units.ex[id] = to;
+      const a = S.active;
+      if (a && d.i != null && a.entries[Number(d.i)]) {
+        const dr = draftFor(a, Number(d.i)), v = P.parseNum(dr.w);
+        if (!isNaN(v) && v > 0) dr.w = kg(P.convertW(v, from, to));
+      }
+      save(); render();
+      toast(`${exName(id)} now in ${to}. Sets you’ve already logged keep their unit.`);
+    },
+    unitKind(d) {
+      S.units.kinds[d.k] = d.v;
+      save(); render();
+      toast(`${(P.UNIT_KINDS.find(x => x[0] === d.k) || ['', 'Those'])[1]} now in ${d.v}.`);
+    },
+    unitClear(d) { delete S.units.ex[d.ex]; save(); render(); },
+    setupOpen(d) { openSheet({ type: 'setup', ex: d.ex, text: S.setup[d.ex] || '' }); },
+    setupSave() {
+      const sh = ui.sheet, t = sh.text.trim().slice(0, 80);
+      if (t) S.setup[sh.ex] = t; else delete S.setup[sh.ex];
+      save(); closeSheet(); toast(t ? 'Setup note saved.' : 'Setup note removed.');
+    },
+    setupClear() { delete S.setup[ui.sheet.ex]; save(); closeSheet(); toast('Setup note removed.'); },
     skipEx(d) {
       const e = S.active.entries[Number(d.i)]; if (!e || e.sets.length) return;
       e.skipped = true; save(); render();
@@ -369,7 +418,7 @@
         const base = isNaN(cur) ? 0 : cur;
         let nv = Math.round((base + step) * 100) / 100;
         if (isNaN(cur) && step > 0) nv = step;
-        dr.w = kg(Math.max(0, Math.min(500, nv)));
+        dr.w = kg(Math.max(0, Math.min(1000, nv)));
       } else {
         const cur = P.parseNum(dr.r);
         const nv = (isNaN(cur) ? 0 : Math.round(cur)) + Number(d.d);
@@ -381,7 +430,7 @@
     useWeight(d) {
       const dr = draftFor(S.active, Number(d.i));
       dr.w = d.w; dr.err = null; render();
-      toast(`Weight set to ${d.w} kg.`);
+      toast(`Weight set to ${d.w} ${U(S.active.entries[Number(d.i)].ex)}.`);
     },
 
     log(d) {
@@ -395,6 +444,7 @@
       if (!P.validReps(r)) { dr.err = 'Enter how many reps you did (a whole number).'; render(); return; }
       lastLogAt = now;
       const set = { w, r, t: now };
+      if (U(e.ex) === 'lb') set.u = 'lb';
       e.sets.push(set);
       e.skipped = false;
       startRest(P.restAfter(a, i));
@@ -419,13 +469,13 @@
     editSet(d) {
       const ei = Number(d.i), k = Number(d.k);
       const e = S.active.entries[ei]; const st = e && e.sets[k]; if (!st) return;
-      openSheet({ type: 'editset', ei, i: k, w: kg(st.w), r: String(st.r), err: null, ex: e.ex });
+      openSheet({ type: 'editset', ei, i: k, w: kg(st.w), r: String(st.r), err: null, ex: e.ex, unit: P.setUnit(st) });
     },
     sheetBump(d) {
       const sh = ui.sheet;
       if (d.f === 'w') {
         const cur = P.parseNum(sh.w);
-        sh.w = kg(Math.max(0, Math.round(((isNaN(cur) ? 0 : cur) + weightStep(sh.ex) * Number(d.d)) * 100) / 100));
+        sh.w = kg(Math.max(0, Math.round(((isNaN(cur) ? 0 : cur) + weightStep(sh.ex, sh.unit) * Number(d.d)) * 100) / 100));
       } else {
         const cur = P.parseNum(sh.r);
         sh.r = String(Math.max(1, Math.min(100, (isNaN(cur) ? 0 : Math.round(cur)) + Number(d.d))));
@@ -470,7 +520,7 @@
       a.finisher.on = true;
       const prev = [...S.sessions].reverse().find(s => s.type === 'gym' && s.finisher && s.finisher.rounds);
       for (const id of P.FINISHER.ex) {
-        if (a.finisher.weights[id] == null && prev && prev.finisher.weights[id] != null) a.finisher.weights[id] = prev.finisher.weights[id];
+        if (a.finisher.weights[id] == null && finW(prev && prev.finisher, id) != null) finSet(a.finisher, id, finW(prev.finisher, id));
       }
       save(); render();
     },
@@ -485,9 +535,9 @@
     },
     finBump(d) {
       const f = S.active.finisher;
-      const cur = f.weights[d.ex];
+      const cur = finW(f, d.ex);
       const nv = Math.max(0, Math.round(((cur || 0) + weightStep(d.ex) * Number(d.d)) * 100) / 100);
-      f.weights[d.ex] = nv; save(); render();
+      finSet(f, d.ex, nv); save(); render();
     },
     finRound() {
       const a = S.active;
@@ -797,7 +847,8 @@
     }
     const w = P.WORKOUTS[s.workout];
     const n = s.entries.reduce((x, e) => x + e.sets.length, 0);
-    const what = s.offApp ? `logged without the app${s.minutes ? ' · ' + s.minutes + ' min' : ''}` : `${plural(n, 'set')}${s.finisher ? ' + finisher' : ''}`;
+    const mins = P.sessionMinutes(s);
+    const what = s.offApp ? `logged without the app${mins ? ' · ' + mins + ' min' : ''}` : `${plural(n, 'set')}${s.finisher ? ' + finisher' : ''}${mins ? ' · ' + mins + ' min' : ''}`;
     return `<button class="li" data-a="session" data-id="${esc(s.id)}"><span class="dot g">${w.n}</span><span class="grow"><span class="t">${esc(w.name)}</span><br><span class="s">${esc(fmtDate(s.date))} · ${what}</span></span>${ic.right}</button>`;
   }
 
@@ -877,7 +928,7 @@
     // Tips start open for a new exercise on its own; in a superset they stay tucked away to keep the cards short.
     const open = e.ex in ui.tips ? ui.tips[e.ex] : big && tipsOpen(e.ex);
     const isUp = !big && upNext(a, g) === i;
-    const noW = ex.kind === 'band';
+    const isBand = ex.kind === 'band';
     // A finished exercise in a superset folds down to its sets so the other one is easy to find.
     const compact = !big && done && e.effort && !ui.extra[i];
 
@@ -887,6 +938,7 @@
         ${big ? `<h1>${esc(ex.name)}</h1>` : `<h2 class="exname">${esc(ex.name)}</h2>`}
         <p class="target"><b>${P.SETS} sets</b> of <b>${lo}–${hi} reps</b>${big ? ' · <span class="mut">stop with 2–3 good reps left</span>' : ''}</p>
         ${ex.note ? `<p class="small mut" style="margin-top:4px">${esc(ex.note)}</p>` : ''}
+        ${setupLine(e.ex)}
       </div>
       <div class="tools">
         <a class="btn ghost" href="${videoUrl(e.ex)}" target="_blank" rel="noopener noreferrer">${ic.play} Watch</a>
@@ -904,7 +956,7 @@
         <div class="v num">${esc(setsText(last.sets))}</div>
         <div class="sg">${esc(sg.title)}</div>
         <div class="sd">${esc(sg.detail)}</div>
-        ${showUse ? `<button class="btn small soft usew" data-a="useWeight" data-i="${i}" data-w="${kg(sg.weight)}">Use ${kg(sg.weight)} kg</button>` : ''}
+        ${showUse ? `<button class="btn small soft usew" data-a="useWeight" data-i="${i}" data-w="${kg(sg.weight)}">Use ${kg(sg.weight)} ${U(e.ex)}</button>` : ''}
       </div>`;
     } else {
       h += `<div class="last start"><div class="sg" style="margin-top:0">${esc(sg.title)}</div><div class="sd">${esc(sg.detail)}</div></div>`;
@@ -919,10 +971,10 @@
     h += `</div>`;
 
     // Entry
-    if (!compact) h += `<div class="entry ${noW ? 'one' : ''}">
-      <div class="field ${noW ? 'hide' : ''} ${dr.err && /weight/i.test(dr.err) ? 'bad' : ''}"><label for="in-${i}-w">Weight (kg)</label>
+    if (!compact) h += `<div class="entry">
+      <div class="field ${dr.err && /weight/i.test(dr.err) ? 'bad' : ''}"><div class="flab"><label for="in-${i}-w">${isBand ? 'Band' : 'Weight'}</label>${unitSwitch(e.ex, i)}</div>
         <div class="ctl"><button class="step" data-a="bump" data-i="${i}" data-f="w" data-d="-1" aria-label="Less weight">−</button>
-        <input id="in-${i}-w" data-in="w" data-i="${i}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="${esc(dr.w)}">
+        <input id="in-${i}-w" class="${dr.w.length > 4 ? 'long' : ''}" data-in="w" data-i="${i}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="${esc(dr.w)}">
         <button class="step" data-a="bump" data-i="${i}" data-f="w" data-d="1" aria-label="More weight">+</button></div></div>
       <div class="field ${dr.err && /reps/i.test(dr.err) ? 'bad' : ''}"><label for="in-${i}-r">Reps</label>
         <div class="ctl"><button class="step" data-a="bump" data-i="${i}" data-f="r" data-d="-1" aria-label="Fewer reps">−</button>
@@ -971,7 +1023,7 @@
     } else {
       html += `<div class="card" style="margin-top:16px">${P.FINISHER.ex.map(id => `<div class="fin-ex"><div class="nm">${esc(exName(id))}<br><a href="${videoUrl(id)}" target="_blank" rel="noopener noreferrer">Watch how</a></div>
           <div class="mini"><button class="step" data-a="finBump" data-ex="${id}" data-d="-1" aria-label="Less weight">−</button>
-          <input data-in="fin" data-ex="${id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="kg" value="${f.weights[id] != null ? kg(f.weights[id]) : ''}" aria-label="${esc(exName(id))} weight in kg">
+          <input data-in="fin" data-ex="${id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${U(id)}" value="${finW(f, id) != null ? kg(finW(f, id)) : ''}" aria-label="${esc(exName(id))} weight in ${U(id)}">
           <button class="step" data-a="finBump" data-ex="${id}" data-d="1" aria-label="More weight">+</button></div></div>`).join('')}
         <div class="rounds">${Array.from({ length: Math.max(P.FINISHER.rounds, f.rounds) }, (_, k) => `<span class="${k < f.rounds ? 'on' : ''}"></span>`).join('')}</div>
         <p class="small mut" style="margin-top:8px">${f.rounds ? `${plural(f.rounds, 'round')} done` : 'Weights are per dumbbell.'}</p>
@@ -1020,13 +1072,18 @@
     const total = s.entries.reduce((n, e) => n + e.sets.length, 0);
     const nw = P.WORKOUTS[S.next];
     const visits = P.gymVisits(S).length;
+    const mins = P.sessionMinutes(s);
+    const bests = P.bestsIn(S, s);
     return `<div class="view no-tabs">
       <div class="celebrate"><div class="big">🥒💪</div><h1>Workout ${w.n} done!</h1>
-      <p class="mut" style="margin-top:6px">${plural(total, 'set')} logged · gym visit number ${visits}</p></div>
+      <p class="mut" style="margin-top:6px">${plural(total, 'set')} logged${mins ? ` · ${mins} min` : ''} · gym visit number ${visits}</p></div>
+      ${bests.length ? `<div class="section"><span class="eyebrow">New bests</span><div class="list bests">${bests.map(b => `<div class="li"><span class="dot g">🏆</span><span class="grow"><span class="t">${esc(exName(b.ex))}</span><br><span class="s num">${esc(b.text)}</span></span></div>`).join('')}</div></div>` : ''}
       <div class="section"><span class="eyebrow">What you did</span><div class="list sum">
         ${s.entries.map(e => `<div class="li"><span class="grow"><span class="t">${esc(exName(e.ex))}</span><br><span class="s">${e.sets.length ? esc(setsText(e.sets)) : 'Skipped'}</span></span>${e.sets.length ? `<span class="dot g">${ic.check}</span>` : ''}</div>`).join('')}
         ${s.finisher ? `<div class="li"><span class="grow"><span class="t">Finisher circuit</span><br><span class="s">${plural(s.finisher.rounds, 'round')}</span></span><span class="dot g">${ic.check}</span></div>` : ''}
       </div></div>
+      <div class="section"><label class="eyebrow" for="snote" style="display:block;margin:0 4px 10px">Notes (optional)</label>
+        <textarea id="snote" class="note" data-in="note" data-id="${esc(s.id)}" rows="3" maxlength="500" placeholder="How did it go? Anything to remember next time?">${esc(s.note || '')}</textarea></div>
       <div class="section"><div class="card soft flat"><span class="eyebrow">Next time</span><h2 style="margin-top:4px">Workout ${nw.n} · ${esc(nw.name)}</h2><p class="small mut">${esc(nw.emphasis)}</p></div></div>
       <div class="section"><button class="btn primary big" data-a="tab" data-v="home">Done</button></div>
     </div>`;
@@ -1087,11 +1144,13 @@
     let html = `<div class="view"><div class="top" style="justify-content:flex-start"><button class="iconbtn" data-a="back" aria-label="Back">${ic.left}</button><span class="eyebrow">Your lifts</span></div>
       <h1>${esc(ex.name)}</h1>
       <div class="tools"><a class="btn ghost" href="${videoUrl(id)}" target="_blank" rel="noopener noreferrer">${ic.play} Watch how</a></div>
+      ${setupLine(id)}
+      <div class="row between" style="margin-top:12px"><span class="small mut">Weights for this exercise</span>${unitSwitch(id)}</div>
       <div class="tiles" style="grid-template-columns:1fr 1fr;margin-top:14px">
         <div class="tile"><b>${h.length}</b><span>Sessions</span></div>
-        <div class="tile"><b class="num">${best ? kg(best.w) + '<small style="font-size:15px"> kg</small>' : '–'}</b><span>${ex.kind === 'assist' ? 'Least assistance' : 'Heaviest'}${best ? ` (×${best.r})` : ''}</span></div>
+        <div class="tile"><b class="num">${best ? kg(best.w) + `<small style="font-size:15px"> ${U(id)}</small>` : '–'}</b><span>${ex.kind === 'assist' ? 'Least assistance' : 'Heaviest'}${best ? ` (×${best.r})` : ''}</span></div>
       </div>`;
-    html += `<div class="section"><span class="eyebrow">${ex.kind === 'assist' ? 'Assistance used (lower is stronger)' : 'Heaviest set each time (kg)'}</span><div class="card chart">${chart(h)}</div></div>`;
+    html += `<div class="section"><span class="eyebrow">${ex.kind === 'assist' ? 'Assistance used (lower is stronger)' : `Heaviest set each time (${U(id)})`}</span><div class="card chart">${chart(h)}</div></div>`;
     html += `<div class="section"><span class="eyebrow">History</span><div class="list hist">${h.map(x => `<div class="li"><span class="when">${esc(shortDate(x.date))}</span><span class="grow"><span class="t num">${esc(setsText(x.sets))}</span>${x.effort ? `<br><span class="s">${effortTxt[x.effort]}</span>` : ''}</span><span class="pill gray" style="font-size:12px">B${x.block}</span></div>`).join('') || '<div class="empty">No sets yet.</div>'}</div></div>`;
     html += `</div>${tabbar()}`;
     return html;
@@ -1182,6 +1241,12 @@
     html += `</div>`;
 
     const since = S.lastExport ? fmtDate(S.lastExport) : 'never';
+    const unitEx = Object.keys(S.units.ex);
+    html += `<div class="section"><span class="eyebrow">Units</span><div class="card">
+      ${P.UNIT_KINDS.map(([k, label]) => { const u = P.unitOfKind(S, k); return `<div class="unitrow"><span>${esc(label)}</span><div class="seg"><button class="${u === 'kg' ? 'on' : ''}" data-a="unitKind" data-k="${k}" data-v="kg">kg</button><button class="${u === 'lb' ? 'on' : ''}" data-a="unitKind" data-k="${k}" data-v="lb">lb</button></div></div>`; }).join('')}
+      ${unitEx.length ? `<p class="small" style="margin-top:12px"><b>Set for one exercise:</b></p>${unitEx.map(id => `<div class="unitrow"><span class="small">${esc(exName(id))} · ${S.units.ex[id]}</span><button class="link small" data-a="unitClear" data-ex="${id}">Use the default</button></div>`).join('')}` : ''}
+      <p class="small mut" style="margin-top:12px">Tap kg / lb on any exercise to change just that one. Sets you’ve logged keep the unit you logged them in.</p>
+    </div></div>`;
     html += `<div class="section"><span class="eyebrow">Backup &amp; settings</span><div class="list">
       <button class="li" data-a="exportData"><span class="grow"><span class="t">Back up my data</span><br><span class="s">Last backup: ${esc(since)}</span></span>${ic.right}</button>
       <button class="li" data-a="importData"><span class="grow"><span class="t">Restore from a backup</span><br><span class="s">Use a file you backed up earlier</span></span>${ic.right}</button>
@@ -1202,10 +1267,9 @@
         ${sh.alt ? `<button class="btn ${sh.altClass || 'ghost'}" data-a="sheetAlt">${esc(sh.alt)}</button>` : ''}
         <button class="btn ghost" data-a="sheetClose">${esc(sh.no)}</button></div>`;
     } else if (sh.type === 'editset') {
-      const shNoW = P.EX[sh.ex].kind === 'band';
       body = `<h2>Edit set ${sh.i + 1} · ${esc(exName(sh.ex))}</h2>
-        <div class="entry ${shNoW ? 'one' : ''}">
-          <div class="field ${shNoW ? 'hide' : ''}"><label for="shW">Weight (kg)</label><div class="ctl"><button class="step" data-a="sheetBump" data-f="w" data-d="-1" aria-label="Less weight">−</button><input id="shW" data-in="sw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(sh.w)}"><button class="step" data-a="sheetBump" data-f="w" data-d="1" aria-label="More weight">+</button></div></div>
+        <div class="entry">
+          <div class="field"><label for="shW">Weight (${sh.unit})</label><div class="ctl"><button class="step" data-a="sheetBump" data-f="w" data-d="-1" aria-label="Less weight">−</button><input id="shW" data-in="sw" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(sh.w)}"><button class="step" data-a="sheetBump" data-f="w" data-d="1" aria-label="More weight">+</button></div></div>
           <div class="field"><label for="shR">Reps</label><div class="ctl"><button class="step" data-a="sheetBump" data-f="r" data-d="-1" aria-label="Fewer reps">−</button><input id="shR" data-in="sr" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${esc(sh.r)}"><button class="step" data-a="sheetBump" data-f="r" data-d="1" aria-label="More reps">+</button></div></div>
         </div>${sh.err ? `<p class="hint">${esc(sh.err)}</p>` : ''}
         <div class="acts"><button class="btn primary" data-a="saveSet">Save</button><button class="btn danger" data-a="deleteSet">Delete this set</button><button class="btn ghost" data-a="sheetClose">Cancel</button></div>`;
@@ -1236,12 +1300,18 @@
         body = `<h2>${esc(s.label)}</h2><p class="mut">${esc(fmtDate(s.date, true))}${s.minutes ? ' · ' + s.minutes + ' min' : ''}</p>`;
       } else {
         const w = P.WORKOUTS[s.workout];
-        body = `<h2>Workout ${w.n} · ${esc(w.name)}</h2><p class="mut">${esc(fmtDate(s.date, true))} · Block ${s.block}</p>
+        const mins = P.sessionMinutes(s);
+        body = `<h2>Workout ${w.n} · ${esc(w.name)}</h2><p class="mut">${esc(fmtDate(s.date, true))} · Block ${s.block}${mins && !s.offApp ? ` · ${mins} min` : ''}</p>
           ${s.offApp ? `<p class="small mut" style="margin-top:10px">Logged without the app${s.minutes ? `, ${s.minutes} min` : ''}, so there are no sets to show.</p>` : ''}
           <div class="list" style="margin-top:14px">${s.entries.map(e => `<div class="li"><span class="grow"><span class="t">${esc(exName(e.ex))}</span><br><span class="s num">${e.sets.length ? esc(setsText(e.sets)) : 'Skipped'}</span></span></div>`).join('')}
           ${s.finisher ? `<div class="li"><span class="grow"><span class="t">Finisher circuit</span><br><span class="s">${plural(s.finisher.rounds, 'round')}</span></span></div>` : ''}</div>`;
       }
+      body += `<label class="eyebrow" for="snote" style="display:block;margin:16px 0 8px">Notes</label><textarea id="snote" class="note" data-in="note" data-id="${esc(s.id)}" rows="2" maxlength="500" placeholder="Add a note">${esc(s.note || '')}</textarea>`;
       body += `<div class="acts"><button class="btn ghost" data-a="sheetClose">Close</button><button class="btn danger" data-a="deleteSession" data-id="${esc(s.id)}">Delete this entry</button></div>`;
+    } else if (sh.type === 'setup') {
+      body = `<h2>Setup note</h2><p class="mut small">For ${esc(exName(sh.ex))}. Seat height, pin number, band colour, which bench… It shows every time this exercise comes up.</p>
+        <input id="setupIn" class="textin" data-in="setup" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="e.g. Seat 4, back pad 2" value="${esc(sh.text)}">
+        <div class="acts"><button class="btn primary big" data-a="setupSave">Save</button>${S.setup[sh.ex] ? '<button class="btn ghost" data-a="setupClear">Remove note</button>' : '<button class="btn ghost" data-a="sheetClose">Cancel</button>'}</div>`;
     } else if (sh.type === 'pickstart') {
       body = `<h2>Which workout today?</h2><p class="mut small">Pick any of them. When you finish it, the order carries on from the one after it.</p><div style="margin-top:14px">
         ${P.WORKOUTS.map((w, i) => `<button class="opt ${sh.pick === i ? 'on' : ''}" data-a="pickSet" data-i="${i}"><span class="radio"></span><span class="grow"><span class="t">Workout ${w.n} · ${esc(w.name)}${i === S.next ? ' <span class="small mut">(next in order)</span>' : ''}</span><br><span class="s">${esc(w.emphasis)}</span></span></button>`).join('')}</div>
@@ -1290,17 +1360,24 @@
   document.addEventListener('input', ev => {
     const el = ev.target;
     const k = el.dataset && el.dataset.in;
+    if (k === 'setup' && ui.sheet && ui.sheet.type === 'setup') { ui.sheet.text = el.value; return; }
+    if (k === 'note') {
+      const sess = S.sessions.find(x => x.id === el.dataset.id);
+      if (sess) { if (el.value.trim()) sess.note = el.value.slice(0, 500); else delete sess.note; save(); }
+      return;
+    }
     if (!k) return;
     if ((k === 'w' || k === 'r') && S.active && S.active.entries[Number(el.dataset.i)]) {
       const dr = draftFor(S.active, Number(el.dataset.i));
+      if (k === 'w') el.classList.toggle('long', el.value.length > 4);
       dr[k] = el.value; dr.err = null;
       const f = el.closest('.field'); if (f) f.classList.remove('bad');
     } else if ((k === 'sw' || k === 'sr') && ui.sheet) {
       ui.sheet[k === 'sw' ? 'w' : 'r'] = el.value; ui.sheet.err = null;
     } else if (k === 'fin' && S.active && S.active.finisher) {
       const v = P.parseNum(el.value);
-      if (el.value.trim() === '') { delete S.active.finisher.weights[el.dataset.ex]; save(); }
-      else if (P.validWeight(v)) { S.active.finisher.weights[el.dataset.ex] = v; save(); }
+      if (el.value.trim() === '') { finSet(S.active.finisher, el.dataset.ex, null); save(); }
+      else if (P.validWeight(v)) { finSet(S.active.finisher, el.dataset.ex, v); save(); }
     }
   });
 
@@ -1374,6 +1451,12 @@
   syncWakeLock();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    const hadController = !!navigator.serviceWorker.controller;
     window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support unavailable */ }); });
+    // A new version took over: reload when it's safe (never mid-workout or with a sheet open).
+    let pendingReload = false;
+    const tryReload = () => { if (pendingReload && ui.view !== 'workout' && !ui.sheet) location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) { pendingReload = true; tryReload(); } });
+    document.addEventListener('click', () => setTimeout(tryReload, 0));
   }
 })();

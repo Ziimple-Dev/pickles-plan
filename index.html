@@ -245,6 +245,31 @@ button.li:active { background: var(--surface-2); }
 
 .wnav { margin-top: 18px; display: flex; gap: 10px; }
 
+/* kg / lb, setup notes, workout notes */
+.flab { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.flab label { display: inline; }
+.unitsw { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; font-size: 12px; font-weight: 800; line-height: 1; flex: none; }
+.unitsw span { padding: 5px 8px; color: var(--faint); }
+.unitsw span.on { background: var(--green); color: #fff; }
+.setupnote { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 650; color: var(--mut); background: transparent; border: 1px dashed var(--line); text-align: left; }
+.setupnote svg { width: 16px; height: 16px; flex: none; }
+.setupnote.has { color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-soft); }
+.unitrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.unitrow + .unitrow { border-top: 1px solid var(--line-soft); }
+.seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; flex: none; }
+.seg button { min-width: 52px; min-height: 38px; font-weight: 750; color: var(--mut); background: transparent; }
+.seg button.on { background: var(--green); color: #fff; }
+textarea.note, .textin { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; resize: vertical; outline: none; }
+.textin { margin-top: 14px; }
+textarea.note:focus, .textin:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.list.bests .dot { font-size: 16px; }
+/* Superset cards are narrower: smaller steppers so "22.5" fits; long numbers shrink. */
+.excard.ss .entry { gap: 8px; }
+.excard.ss .field { padding: 8px 6px 6px; }
+.excard.ss .field .step { width: 36px; height: 42px; font-size: 22px; }
+.excard.ss .field input { font-size: 26px; }
+.field input.long, .excard.ss .field input.long { font-size: 21px; }
+
 /* Supersets: two exercise cards on one step */
 .steps button.pair { flex: 2; }
 .excard.ss { margin-top: 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); padding: 16px 14px; scroll-margin-top: 12px; }

@@ -244,3 +244,69 @@ test('a workout saved before supersets reopens on the step holding the same exer
   st.active.step = 3; st.active.split = [];
   assert.equal(PP.sanitizeState(JSON.parse(JSON.stringify(st))).active.step, 3);
 });
+
+test('units: kg by default, per kind of kit and per exercise; sets keep the unit they were lifted in', () => {
+  const st = PP.freshState('2026-01-05');
+  const db = Object.keys(PP.EX).find(id => PP.EX[id].kind === 'db');
+  assert.equal(PP.unitFor(st, db), 'kg');
+  st.units.kinds.db = 'lb';
+  assert.equal(PP.unitFor(st, db), 'lb');
+  st.units.ex[db] = 'kg';
+  assert.equal(PP.unitFor(st, db), 'kg');
+  assert.equal(PP.kindUnit(st, db), 'lb');
+  assert.equal(PP.convertW(25, 'lb', 'kg'), 11.3);
+  assert.equal(PP.convertW(20, 'kg', 'lb'), 44.1);
+  assert.equal(PP.convertW(0, 'kg', 'lb'), 0);
+  assert.equal(PP.nextWeight('db', 25, 'lb'), 30);
+  assert.equal(PP.nextWeight('db', 15, 'lb'), 17.5);
+  // a lb set survives save/load and shows converted in a kg exercise's history
+  const a = PP.startSession(st, Date.parse('2026-01-05T10:00:00'));
+  const i = a.entries.findIndex(e => PP.EX[e.ex].kind === 'db');
+  st.units.ex = {}; st.units.kinds = {};
+  a.entries[i].sets = [{ w: 25, r: 10, t: 1, u: 'lb' }, { w: 25, r: 10, t: 2, u: 'lb' }];
+  PP.finishSession(st, Date.parse('2026-01-05T10:50:00'));
+  const clean = PP.sanitizeState(JSON.parse(JSON.stringify(Object.assign(st, { units: { kinds: { db: 'lb', nope: 'lb' }, ex: { fake: 'lb' } } }))));
+  assert.deepEqual(clean.units, { kinds: { db: 'lb' }, ex: {} });
+  const ex = clean.sessions[0].entries[i].ex;
+  assert.equal(clean.sessions[0].entries[i].sets[0].u, 'lb');
+  assert.equal(PP.lastResult(clean, ex).sets[0].w, 25);         // shown in lb: exact
+  clean.units.kinds = {};
+  assert.equal(PP.lastResult(clean, ex).sets[0].w, 11.3);       // shown in kg: converted
+  const sg = PP.suggest(ex, PP.lastResult(clean, ex), [8, 12]);
+  assert.match(sg.detail + sg.title, /kg|weight/);
+});
+
+test('new bests: heavier, more reps at the same weight, kg and lb compared fairly; none the first time', () => {
+  const st = PP.freshState('2026-01-05');
+  const run = (day, sets) => {
+    const a = PP.startSession(st, Date.parse(`2026-01-${day}T10:00:00`));
+    a.entries[0].sets = sets.map(([w, r, u], k) => Object.assign({ w, r, t: k }, u ? { u } : {}));
+    PP.finishSession(st, Date.parse(`2026-01-${day}T10:45:00`));
+    st.next = 0;
+    return st.sessions[st.sessions.length - 1];
+  };
+  const first = run('05', [[20, 10], [20, 9]]);
+  assert.deepEqual(PP.bestsIn(st, first), []);
+  const more = run('07', [[20, 11], [20, 9]]);
+  assert.equal(PP.bestsIn(st, more)[0].kind, 'reps');
+  const heavier = run('09', [[45, 8, 'lb']]);               // 45 lb ≈ 20.4 kg
+  assert.equal(PP.bestsIn(st, heavier)[0].kind, 'weight');
+  const same = run('12', [[20, 8]]);
+  assert.deepEqual(PP.bestsIn(st, same), []);
+  assert.equal(PP.sessionMinutes(same), 45);
+  assert.equal(PP.sessionMinutes({ type: 'gym', offApp: true, minutes: 30 }), 30);
+  assert.equal(PP.sessionMinutes({ type: 'gym', startedAt: 0, finishedAt: 5 }), null);
+});
+
+test('setup notes and workout notes are kept; junk is dropped', () => {
+  const st = PP.freshState('2026-01-05');
+  const id = Object.keys(PP.EX)[0];
+  st.setup = { [id]: '  Seat 4, pin 6  ', fake: 'x', [Object.keys(PP.EX)[1]]: '   ' };
+  PP.startSession(st, Date.parse('2026-01-05T10:00:00'));
+  st.active.entries[0].sets = [{ w: 10, r: 10, t: 1 }];
+  PP.finishSession(st, Date.parse('2026-01-05T10:40:00'));
+  st.sessions[0].note = 'Knee felt fine';
+  const clean = PP.sanitizeState(JSON.parse(JSON.stringify(st)));
+  assert.deepEqual(clean.setup, { [id]: 'Seat 4, pin 6' });
+  assert.equal(clean.sessions[0].note, 'Knee felt fine');
+});
